@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { UserPreferences, Course, TeacherProfile } from './types';
-import { generateCourseSkeleton } from './geminiService';
+import { generateCourseSkeleton, describeAiError } from './geminiService';
 import CourseForm from './components/CourseForm';
 import CourseViewer from './components/CourseViewer';
 
@@ -97,7 +97,7 @@ function App() {
       setShowForm(false);
     } catch (err: any) { 
       console.error("Error IA:", err);
-      alert("Error de conexión con la IA. Intenta de nuevo.");
+      alert(describeAiError(err));
     } finally { 
       setIsGenerating(false); 
     }

@@ -40,8 +40,62 @@ function cleanAndParseJson(text: string): any {
 }
 
 const getAiClient = () => {
-  return new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) throw new Error("API_KEY_MISSING");
+  return new GoogleGenAI({ apiKey });
 };
+
+// Modelos a probar en orden. Si Google retira uno (error 404), se usa el siguiente.
+// Se puede forzar uno con la variable GEMINI_MODEL en Vercel.
+const MODELS = [
+  process.env.GEMINI_MODEL,
+  "gemini-3-flash-preview",
+  "gemini-flash-latest",
+  "gemini-2.5-flash",
+].filter((m): m is string => !!m);
+
+const isModelNotFound = (error: any): boolean => {
+  const msg = String(error?.message || error);
+  return error?.status === 404 || /not found|NOT_FOUND|is not supported|404/i.test(msg);
+};
+
+async function generateWithFallback(ai: GoogleGenAI, params: any): Promise<GenerateContentResponse> {
+  let lastError: any;
+  for (const model of MODELS) {
+    try {
+      return await ai.models.generateContent({ ...params, model });
+    } catch (error: any) {
+      lastError = error;
+      if (!isModelNotFound(error)) throw error;
+      console.warn(`Modelo ${model} no disponible, probando el siguiente...`);
+    }
+  }
+  throw lastError;
+}
+
+// Traduce el error técnico a un mensaje entendible para el docente.
+export function describeAiError(error: any): string {
+  const msg = String(error?.message || error);
+  if (msg === "API_KEY_MISSING") {
+    return "No hay API key configurada. En Vercel agrega la variable API_KEY (Settings → Environment Variables) y vuelve a desplegar (Redeploy).";
+  }
+  if (/API key not valid|API_KEY_INVALID|permission|403|401/i.test(msg)) {
+    return "La API key fue rechazada por Google. Verifica que sea una llave válida de Google AI Studio, sin espacios, y vuelve a desplegar en Vercel.";
+  }
+  if (/quota|RESOURCE_EXHAUSTED|429/i.test(msg)) {
+    return "Se alcanzó el límite de uso de la API key. Espera unos minutos o revisa tu cuota en Google AI Studio.";
+  }
+  if (isModelNotFound(error)) {
+    return "Ningún modelo de Gemini está disponible para esta llave. Configura GEMINI_MODEL en Vercel con un modelo vigente.";
+  }
+  if (/TIMEOUT/.test(msg)) {
+    return "La IA tardó demasiado en responder. Intenta con menos imágenes o vuelve a intentarlo.";
+  }
+  if (/JSON_INVALID|JSON_PARSE_FAILED/.test(msg)) {
+    return "La IA respondió en un formato inesperado. Intenta de nuevo.";
+  }
+  return `Error de la IA: ${msg}`;
+}
 
 export async function generateCourseSkeleton(prefs: UserPreferences): Promise<Course> {
   const ai = getAiClient();
@@ -62,8 +116,7 @@ export async function generateCourseSkeleton(prefs: UserPreferences): Promise<Co
 
   try {
     const response = await withTimeout<GenerateContentResponse>(
-      ai.models.generateContent({
-        model: "gemini-3-flash-preview", 
+      generateWithFallback(ai, {
         contents: { parts: parts },
         config: {
           responseMimeType: "application/json",
@@ -132,8 +185,7 @@ export async function generateUnitContent(unit: Unit, level: string, retryCount 
 
   try {
     const response = await withTimeout<GenerateContentResponse>(
-      ai.models.generateContent({
-        model: "gemini-3-flash-preview", 
+      generateWithFallback(ai, {
         contents: enhancedPrompt,
         config: {
           responseMimeType: "application/json",
@@ -170,8 +222,7 @@ export async function generateUnitContent(unit: Unit, level: string, retryCount 
 
 export async function gradeSubmission(submission: any) {
   const ai = getAiClient();
-  const response: GenerateContentResponse = await ai.models.generateContent({
-    model: "gemini-3-flash-preview",
+  const response: GenerateContentResponse = await generateWithFallback(ai, {
     contents: `Evalúa técnicamente la siguiente entrega académica.
     Actividad: ${submission.activityTitle}
     Contenido: ${submission.content}`,
