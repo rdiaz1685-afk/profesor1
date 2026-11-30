@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { LessonBlock, StudentSubmission, AuthorizedStudent } from '../types';
-import { gradeSubmission } from '../geminiService';
+import { gradeSubmission, describeAiError } from '../geminiService';
 
 interface UnitPortfolioProps {
   unitTitle: string;
@@ -97,7 +97,7 @@ const UnitPortfolio: React.FC<UnitPortfolioProps> = ({
       onUpdateGrades(newMaster);
 
     } catch (e) {
-      alert("Error en la auditoría IA.");
+      alert(describeAiError(e));
     } finally {
       setIsGrading(false);
     }

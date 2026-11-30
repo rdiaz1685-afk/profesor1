@@ -1,7 +1,7 @@
 
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { Course, LessonBlock, AuthorizedStudent, StudentSubmission } from '../types';
-import { generateUnitContent } from '../geminiService';
+import { generateUnitContent, describeAiError } from '../geminiService';
 import LessonContent from './LessonContent';
 import UnitPortfolio from './UnitPortfolio';
 import DidacticInstrumentationView from './DidacticInstrumentationView';
@@ -69,7 +69,7 @@ const CourseViewer: React.FC<CourseViewerProps> = ({ course, onExit, onUpdateCou
       setViewMode('study');
       onUpdateCourse({ ...course, units: updatedUnits });
     } catch (e) {
-      alert("Error de red o de la IA de Google. Reintenta por favor.");
+      alert(describeAiError(e));
     } finally {
       setIsBuildingUnit(false);
       setBuildStatus("");
